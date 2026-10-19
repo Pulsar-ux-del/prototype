@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DigiKE</title>
+<meta name="description" content="Buy and sell phones and laptops across Kenya. Inspect the item, then pay the seller directly.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+:root{
+  --bg:#F2F4F1; --surface:#FFFFFF; --ink:#14201B; --muted:#55645D; --line:#D9E0DB;
+  --accent:#0A7C4A; --accent-ink:#FFFFFF; --soft:#E4EFE8; --hold:#B4690E; --hold-soft:#F7EAD5;
+  --danger:#B3261E; --shadow:0 12px 40px rgba(20,32,27,.18);
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1512; --surface:#16201B; --ink:#E8EFEA; --muted:#9DB0A5; --line:#26362E;
+  --accent:#3DBE82; --accent-ink:#06150D; --soft:#1B2B23; --hold:#E0A04A; --hold-soft:#2C2214;
+  --danger:#F2877F; --shadow:0 12px 40px rgba(0,0,0,.5); color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0E1512; --surface:#16201B; --ink:#E8EFEA; --muted:#9DB0A5; --line:#26362E;
+  --accent:#3DBE82; --accent-ink:#06150D; --soft:#1B2B23; --hold:#E0A04A; --hold-soft:#2C2214;
+  --danger:#F2877F; --shadow:0 12px 40px rgba(0,0,0,.5); color-scheme:dark;}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);margin:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+img{max-width:100%}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px}
+.brand{font:700 20px/1 var(--display);letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.brand i{width:22px;height:22px;border-radius:6px;background:var(--accent);display:grid;place-items:center}
+.brand i svg{width:14px;height:14px;stroke:var(--accent-ink)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:500}
+a.btn{text-decoration:none;color:var(--ink);display:inline-block}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.danger{color:var(--danger)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.icon{padding:0;width:40px;height:40px;display:grid;place-items:center}
+.btn.icon svg{width:18px;height:18px}
+.top-actions{display:flex;gap:8px}
+.hero{padding-block:28px 8px;display:grid;grid-template-columns:1.1fr 1fr;gap:28px;align-items:center}
+.hero h1{font:700 clamp(28px,5vw,44px)/1.05 var(--display);letter-spacing:-.03em;margin:0 0 12px;text-wrap:balance}
+.hero p{color:var(--muted);margin:0;max-width:46ch}
+.deal{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px 16px;min-width:0}
+.deal small{display:block;font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.steps li{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:8px 0;position:relative}
+.steps li+li::before{content:"";position:absolute;left:10px;top:-8px;height:16px;width:2px;background:var(--line)}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;background:var(--surface);font:500 11px var(--mono)}
+.steps .done .dot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.steps .hold .dot{background:var(--hold);border-color:var(--hold);color:#fff}
+.steps b{font-weight:600}
+.steps span.s{color:var(--muted);font-size:13px}
+.chip{font:500 12px var(--mono);padding:3px 8px;border-radius:99px;background:var(--soft);color:var(--accent);white-space:nowrap}
+.chip.hold{background:var(--hold-soft);color:var(--hold)}
+.bar{padding-block:18px 12px;display:grid;gap:12px}
+.bar .row{display:flex;gap:8px;flex-wrap:wrap}
+.search{flex:1 1 220px;min-width:0;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+select.f{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);min-width:0;max-width:100%}
+.cats{display:flex;gap:6px;flex-wrap:wrap}
+.cat{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 14px;cursor:pointer;font-weight:500}
+.cat[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.count{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;padding-bottom:40px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column;min-width:0}
+.card:hover{border-color:var(--accent)}
+.ph{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;color:var(--accent);overflow:hidden;max-width:100%}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph svg{width:44px;height:44px;opacity:.7}
+.cb{padding:12px 14px 14px;display:grid;gap:4px;min-width:0}
+.cb h3{margin:0;font:600 16px/1.25 var(--display);overflow-wrap:anywhere}
+.price{font:500 17px var(--mono);font-variant-numeric:tabular-nums}
+.meta{color:var(--muted);font-size:13px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.badge{display:inline-flex;align-items:center;gap:4px;font:500 12px var(--body);color:var(--accent)}
+.badge svg{width:13px;height:13px}
+.stock{display:inline-flex;align-items:center;gap:5px;font:500 12px var(--body);padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--accent);width:max-content;max-width:100%}
+.stock i{width:7px;height:7px;border-radius:50%;background:currentColor;display:block;flex:none}
+.stock.few{background:var(--hold-soft);color:var(--hold)}
+.empty{grid-column:1/-1;border:1px dashed var(--line);border-radius:12px;padding:36px 20px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font:600 18px var(--display);margin-bottom:4px}
+.note{background:var(--hold-soft);color:var(--hold);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+.overlay{position:fixed;inset:0;background:rgba(10,18,14,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:0}
+.sheet{background:var(--surface);width:100%;max-width:640px;max-height:92%;overflow:auto;border-radius:16px 16px 0 0;box-shadow:var(--shadow);padding:18px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px));min-width:0}
+@media(min-width:700px){.overlay{align-items:center;padding:20px}.sheet{border-radius:16px}}
+.sheet h2{font:700 24px/1.15 var(--display);letter-spacing:-.02em;margin:0 0 6px;overflow-wrap:anywhere}
+.sh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px}
+.x{border:0;background:var(--soft);width:34px;height:34px;border-radius:50%;cursor:pointer;flex:none;font-size:18px;line-height:1}
+.dph{border-radius:10px;margin:10px 0;aspect-ratio:16/10}
+.desc{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.panel{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;background:var(--bg)}
+.panel h4{margin:0 0 8px;font:600 15px var(--display)}
+.panel ul{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:14px}
+.panel li{margin:3px 0}
+.panel.fee{background:var(--hold-soft);border-color:transparent}
+.panel.free{background:var(--soft);border-color:transparent}
+.num{font:500 20px var(--mono);user-select:all;overflow-wrap:anywhere}
+label{display:grid;gap:4px;font-size:13px;color:var(--muted);font-weight:500}
+input[type=text],input[type=tel],input[type=number],input[type=password],select.i,textarea{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);width:100%;min-width:0;color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+.form{display:grid;gap:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.hero{grid-template-columns:1fr}.two{grid-template-columns:1fr}}
+.err{color:var(--danger);font-size:13px;min-height:1em}
+.ok{color:var(--accent);font-size:13px}
+.adminrow{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.tiny{font-size:13px;color:var(--muted)}
+.mono{font-family:var(--mono);user-select:all}
+.rowbtns{display:flex;gap:8px;flex-wrap:wrap}
+footer{border-top:1px solid var(--line);padding-block:20px;color:var(--muted);font-size:13px}
+footer .wrap{display:grid;gap:8px}
+.linkbtn{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px;justify-self:start}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <div class="brand"><i><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i>DigiKE</div>
+  <div class="top-actions"><button class="btn icon" id="themeBtn" type="button" aria-label="Switch theme"></button><button class="btn" id="adminBtn" type="button" hidden>Admin</button><button class="btn primary" id="postBtn" type="button">Post a listing</button></div>
+</div></header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>Buy phones and laptops. Pay only when it is in your hands.</h1>
+      <p>Find a seller in your county, inspect the item, and pay the seller directly after you are satisfied. We never ask you to pay in advance.</p>
+    </div>
+    <div class="deal" aria-label="How buying works">
+      <small>How buying works</small>
+      <ol class="steps">
+        <li class="done"><span class="dot">1</span><div><b>Message the seller</b><br><span class="s">Ask for photos and the IMEI or serial number</span></div><span class="chip">Chat</span></li>
+        <li class="done"><span class="dot">2</span><div><b>Meet and inspect</b><br><span class="s">Public place, or a courier that lets you open the box</span></div><span class="chip">Inspect</span></li>
+        <li class="hold"><span class="dot">3</span><div><b>Pay when satisfied</b><br><span class="s">Cash or M-Pesa, straight to the seller</span></div><span class="chip hold">On delivery</span></li>
+        <li><span class="dot">4</span><div><b>Report problems</b><br><span class="s">Bad listings are reviewed and removed</span></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="bar" aria-label="Find a listing">
+    <div class="row">
+      <input class="search" id="q" type="text" placeholder="Search iPhone, Samsung A54, HP EliteBook…" aria-label="Search listings">
+      <select class="f" id="county" aria-label="County"><option value="">All counties</option></select>
+      <select class="f" id="sort" aria-label="Sort"><option value="new">Newest</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select>
+    </div>
+    <div class="cats" id="cats"></div>
+    <div class="count" id="count"></div>
+  </section>
+
+  <div id="notice"></div>
+  <div id="mine"></div>
+  <section class="grid" id="grid" aria-live="polite"></section>
+</main>
+
+<footer><div class="wrap">
+  <div>Selling is free for your first 3 listings, then KSh 50 per listing. DigiKE never handles buyers' money. Buyers pay the seller directly, after checking the item. Never send a deposit or delivery fee in advance.</div>
+  <button class="linkbtn" id="footAdmin" type="button">Admin</button>
+</div></footer>
+<div id="layer"></div>
+
+<script>
+(function(){
+var COUNTIES=["Baringo","Bomet","Bungoma","Busia","Elgeyo-Marakwet","Embu","Garissa","Homa Bay","Isiolo","Kajiado","Kakamega","Kericho","Kiambu","Kilifi","Kirinyaga","Kisii","Kisumu","Kitui","Kwale","Laikipia","Lamu","Machakos","Makueni","Mandera","Marsabit","Meru","Migori","Mombasa","Murang'a","Nairobi","Nakuru","Nandi","Narok","Nyamira","Nyandarua","Nyeri","Samburu","Siaya","Taita-Taveta","Tana River","Tharaka-Nithi","Trans Nzoia","Turkana","Uasin Gishu","Vihiga","Wajir","West Pokot"];
+var CATS=["Phones","Laptops","Accessories"];
+var CONDS=["New","Like new","Used - good","Used - fair"];
+var STOCK=[["","No label"],["in","In stock"],["few","Few units left"]];
+var REASONS=["Looks like a scam","Asked for money before delivery","Fake or counterfeit item","Item already sold","Other"];
+var ICONS={Phones:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+Laptops:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19h19"/></svg>',
+Accessories:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a6 6 0 0 1 12 0"/><rect x="3.5" y="13" width="4" height="7" rx="1.5"/><rect x="16.5" y="13" width="4" height="7" rx="1.5"/></svg>'};
+var CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+
+var state={q:"",cat:"",county:"",sort:"new"};
+var listings=[], settings={payTo:"",fee:50,free:3}, loadError=false;
+var mine=lsGet("digike.mine",{});      // {listingId: manage token}, kept on this device
+var mineStatus=[];                      // status of this device's listings
+var adminTok=lsGet("digike.admin",null);
+var overview=null;
+var $=function(id){return document.getElementById(id)};
+
+function h(tag,props,kids){var e=document.createElement(tag);props=props||{};
+  Object.keys(props).forEach(function(k){
+    if(k==="class")e.className=props[k];else if(k==="text")e.textContent=props[k];
+    else if(k.slice(0,2)==="on")e.addEventListener(k.slice(2),props[k]);
+    else if(k==="html")e.innerHTML=props[k];else e.setAttribute(k,props[k]);});
+  (kids||[]).forEach(function(c){if(c!=null)e.appendChild(typeof c==="string"?document.createTextNode(c):c)});return e;}
+function ksh(n){return "KSh "+Number(n||0).toLocaleString("en-US");}
+function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function validPhone(p){return /^(\+?254|0)(7|1)\d{8}$/.test(p);}
+function pretty(p){return "+"+p.slice(0,3)+" "+p.slice(3,6)+" "+p.slice(6,9)+" "+p.slice(9);}
+
+/* ---------- talking to the server ---------- */
+function api(method,path,body,headers){
+  var opt={method:method,headers:Object.assign({},headers||{})};
+  if(body!==undefined){opt.body=JSON.stringify(body);opt.headers["content-type"]="application/json";}
+  return fetch(path,opt).then(function(r){
+    return r.json().catch(function(){return {}}).then(function(d){
+      if(!r.ok){var e=new Error(d.message||"Something went wrong. Please try again.");e.status=r.status;e.data=d;throw e;}
+      return d;});});
+}
+function adminH(){return adminTok?{authorization:"Bearer "+adminTok}:{};}
+function manageH(id){
+  if(mine[id])return {"x-manage-token":mine[id]};
+  return adminH();
+}
+function adminCall(method,path,body){
+  return api(method,path,body,adminH()).catch(function(e){
+    if(e.status===401){adminTok=null;lsSet("digike.admin",null);overview=null;renderAdminBtn();closeSheet();openLogin("Your session ended. Please log in again.");}
+    throw e;});
+}
+
+/* ---------- loading ---------- */
+function load(){
+  return api("GET","/api/listings").then(function(d){listings=d.listings||[];loadError=false;})
+    .catch(function(){loadError=true;})
+    .then(function(){renderGrid();return Promise.all([loadMine(),loadOverview()]);});
+}
+function loadSettings(){return api("GET","/api/settings").then(function(d){settings=d;}).catch(function(){});}
+function loadMine(){
+  var ids=Object.keys(mine);
+  if(!ids.length){mineStatus=[];renderMine();return Promise.resolve();}
+  return api("GET","/api/mine?ids="+encodeURIComponent(ids.join(","))).then(function(d){mineStatus=d.listings||[];renderMine();}).catch(function(){});
+}
+function loadOverview(){
+  if(!adminTok){overview=null;renderAdminBtn();return Promise.resolve();}
+  return api("GET","/api/admin/overview",undefined,adminH()).then(function(d){overview=d;renderAdminBtn();})
+    .catch(function(e){if(e.status===401){adminTok=null;lsSet("digike.admin",null);overview=null;}renderAdminBtn();});
+}
+
+/* ---------- filters and grid ---------- */
+function visible(){
+  var q=state.q.trim().toLowerCase();
+  var out=listings.filter(function(l){
+    if(state.cat&&l.category!==state.cat)return false;
+    if(state.county&&l.county!==state.county)return false;
+    if(q&&(l.title+" "+(l.description||"")).toLowerCase().indexOf(q)<0)return false;
+    return true;});
+  out.sort(function(a,b){
+    if(state.sort==="low")return a.price-b.price;
+    if(state.sort==="high")return b.price-a.price;
+    return (b.createdAt||0)-(a.createdAt||0);});
+  return out;
+}
+function renderCats(){
+  var box=$("cats");box.textContent="";
+  ["All"].concat(CATS).forEach(function(c){
+    var on=(c==="All"&&!state.cat)||c===state.cat;
+    box.appendChild(h("button",{class:"cat",type:"button","aria-pressed":on?"true":"false",text:c,onclick:function(){state.cat=c==="All"?"":c;renderCats();renderGrid();}}));});
+}
+function sellerTag(l){
+  var m=h("div",{class:"meta"});
+  if(l.verified)m.appendChild(h("span",{class:"badge",html:CHECK+" Verified seller"}));
+  else m.appendChild(h("span",{text:"Seller: "+(l.sellerName||"Seller")}));
+  return m;
+}
+function photoBox(l,cls){
+  var p=h("div",{class:"ph "+(cls||"")});
+  if(l.hasPhoto)p.appendChild(h("img",{src:"/api/photo/"+encodeURIComponent(l.id),alt:l.title,loading:"lazy"}));
+  else p.innerHTML=ICONS[l.category]||ICONS.Phones;
+  return p;
+}
+function stockBadge(l){
+  if(l.stock!=="in"&&l.stock!=="few")return null;
+  return h("span",{class:"stock"+(l.stock==="few"?" few":"")},[h("i"),document.createTextNode(l.stock==="few"?"Few units left":"In stock")]);
+}
+function renderMine(){
+  var box=$("mine");box.textContent="";
+  var n=mineStatus.filter(function(l){return l.status==="pending"}).length;
+  if(n)box.appendChild(h("div",{class:"note",text:"You have "+n+(n===1?" listing":" listings")+" waiting for payment confirmation. They go live once your M-Pesa payment is confirmed."}));
+}
+function renderAdminBtn(){
+  var b=$("adminBtn");
+  if(!adminTok){b.hidden=true;return;}
+  var n=overview?(overview.pending.length+overview.reports.length):0;
+  b.hidden=false;b.textContent=n?"Admin ("+n+")":"Admin";
+}
+function renderGrid(){
+  var g=$("grid");g.textContent="";
+  var list=visible();
+  $("count").textContent=loadError?"":(list.length+(list.length===1?" listing":" listings"));
+  if(!list.length){
+    var title=loadError?"Could not load listings":(listings.length?"Nothing matches those filters":"No listings yet");
+    var sub=loadError?"Check your connection and try again.":(listings.length?"Try another county or category.":"Post the first phone or laptop and it shows up here.");
+    g.appendChild(h("div",{class:"empty"},[h("b",{text:title}),h("span",{text:sub})]));
+    return;}
+  list.forEach(function(l){
+    g.appendChild(h("button",{class:"card",type:"button",onclick:function(){openDetail(l.id)}},[
+      photoBox(l),
+      h("div",{class:"cb"},[
+        h("h3",{text:l.title}),
+        h("div",{class:"price",text:ksh(l.price)}),
+        h("div",{class:"meta"},[h("span",{text:l.county}),h("span",{text:"·"}),h("span",{text:l.condition})]),
+        sellerTag(l),stockBadge(l)])]));});
+}
+
+/* ---------- overlay helpers ---------- */
+function openSheet(build){
+  var layer=$("layer");layer.textContent="";
+  var sheet=h("div",{class:"sheet",role:"dialog","aria-modal":"true"});
+  var ov=h("div",{class:"overlay",onclick:function(e){if(e.target===ov)closeSheet()}},[sheet]);
+  layer.appendChild(ov);build(sheet);
+  var f=sheet.querySelector("input,select,textarea,button");if(f&&f.focus)try{f.focus({preventScroll:true})}catch(e){}
+}
+function closeSheet(){$("layer").textContent="";}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeSheet();});
+function head(title,sub){
+  return h("div",{class:"sh"},[h("div",{},[h("h2",{text:title}),sub?h("div",{class:"tiny",text:sub}):null]),h("button",{class:"x",type:"button","aria-label":"Close",onclick:closeSheet,text:"×"})]);
+}
+function twoStep(label,confirmLabel,cls,fn){
+  var armed=false,b=h("button",{class:"btn "+(cls||""),type:"button",text:label});
+  b.addEventListener("click",function(){
+    if(!armed){armed=true;b.textContent=confirmLabel;setTimeout(function(){armed=false;b.textContent=label;},4000);return;}
+    b.disabled=true;fn(b);});
+  return b;
+}
+
+/* ---------- listing detail ---------- */
+function openDetail(id){
+  var l=listings.filter(function(x){return x.id===id})[0]; if(!l)return;
+  openSheet(function(s){
+    s.appendChild(head(l.title,l.county+" · "+l.condition+" · "+l.category));
+    s.appendChild(photoBox(l,"dph"));
+    s.appendChild(h("div",{class:"price",style:"font-size:22px",text:ksh(l.price)}));
+    s.appendChild(h("div",{style:"margin:6px 0 10px;display:grid;gap:6px"},[sellerTag(l),stockBadge(l)]));
+    if(l.description)s.appendChild(h("p",{class:"desc",text:l.description}));
+    var own=!!mine[l.id];
+    if(adminTok){
+      s.appendChild(h("div",{class:"panel"},[h("h4",{text:"Admin"}),
+        h("div",{class:"rowbtns"},[
+          h("button",{class:"btn",type:"button",text:l.verified?"Remove verified badge":"Mark seller verified",onclick:function(){
+            api("PATCH","/api/listings/"+l.id,{verified:!l.verified},adminH()).then(function(){closeSheet();load();}).catch(function(e){alert2(e)});}}),
+          twoStep("Remove listing","Tap again to remove","danger",function(){
+            api("DELETE","/api/listings/"+l.id,undefined,adminH()).then(function(){closeSheet();load();}).catch(function(e){alert2(e)});})])]));
+    }
+    if(own){
+      s.appendChild(h("div",{class:"panel"},[h("h4",{text:"This is your listing"}),
+        stockPicker(l),
+        h("div",{class:"rowbtns"},[
+          twoStep("Mark as sold","Tap again to confirm","",function(){
+            api("PATCH","/api/listings/"+l.id,{status:"sold"},manageH(l.id)).then(function(){closeSheet();load();}).catch(function(e){alert2(e)});}),
+          twoStep("Delete","Tap again to delete","danger",function(){
+            api("DELETE","/api/listings/"+l.id,undefined,manageH(l.id)).then(function(){delete mine[l.id];lsSet("digike.mine",mine);closeSheet();load();}).catch(function(e){alert2(e)});})])]));
+      return;}
+    s.appendChild(contactPanel(l));
+    s.appendChild(checklist(l));
+    s.appendChild(reportPanel(l));
+  });
+}
+function alert2(e){
+  var n=h("div",{class:"note",text:(e&&e.message)||"Something went wrong."});
+  var s=document.querySelector(".sheet");if(s)s.insertBefore(n,s.firstChild);
+}
+function stockPicker(l){
+  var sel=h("select",{id:"own-stock",class:"i"},STOCK.map(function(x){var o=h("option",{value:x[0],text:x[1]});if((l.stock||"")===x[0])o.selected=true;return o}));
+  var msg=h("span",{class:"ok"});
+  sel.addEventListener("change",function(){
+    msg.textContent="";
+    api("PATCH","/api/listings/"+l.id,{stock:sel.value},manageH(l.id)).then(function(){msg.textContent="Saved.";load();}).catch(function(){msg.textContent="Could not save. Try again."});});
+  return h("label",{style:"margin-bottom:12px"},["Stock label (optional)",sel,msg]);
+}
+function contactPanel(l){
+  var panel=h("div",{class:"panel"});
+  panel.appendChild(h("h4",{text:"Contact the seller"}));
+  var out=h("div"), err=h("div",{class:"err"});
+  var show=h("button",{class:"btn primary",type:"button",text:"Show seller's number"});
+  show.addEventListener("click",function(){
+    show.disabled=true;err.textContent="";
+    api("GET","/api/listings/"+encodeURIComponent(l.id)+"/phone").then(function(d){
+      out.textContent="";
+      var num=h("div",{class:"num",text:pretty(d.phone)});
+      var msg="Hello, I saw your listing on DigiKE: "+l.title+" ("+ksh(l.price)+"). Is it still available?";
+      var wa=h("a",{class:"btn",href:"https://wa.me/"+d.phone+"?text="+encodeURIComponent(msg),target:"_blank",rel:"noopener",text:"Open WhatsApp"});
+      var copy=h("button",{class:"btn",type:"button",text:"Copy number"});
+      copy.addEventListener("click",function(){
+        try{navigator.clipboard.writeText("+"+d.phone).then(function(){copy.textContent="Copied"},function(){copy.textContent="Select the number to copy"});}
+        catch(e){copy.textContent="Select the number to copy";}});
+      out.appendChild(num);out.appendChild(h("div",{class:"rowbtns",style:"margin-top:10px"},[wa,copy]));
+      show.hidden=true;
+    }).catch(function(e){show.disabled=false;err.textContent=e.message;});});
+  panel.appendChild(h("p",{class:"tiny",style:"margin:0 0 10px",text:"Agree a place and time to meet, or a courier that lets you open the package before paying."}));
+  panel.appendChild(show);panel.appendChild(err);panel.appendChild(out);
+  return panel;
+}
+function checklist(l){
+  var items=["Pay only after you have the item in your hands and have checked it.","Never send a deposit, booking fee or delivery fee in advance.","Meet in a public place, in daylight, or use a courier that lets you open the package first."];
+  if(l.category==="Phones")items.push("Dial *#06# and check the IMEI matches the box and the seller's message. Test calls, camera, charging and the screen.");
+  else if(l.category==="Laptops")items.push("Check the serial number, battery, keyboard, ports and screen. Boot it and run it for a few minutes.");
+  else items.push("Test the item fully and compare it with what the listing promised.");
+  return h("div",{class:"panel"},[h("h4",{text:"Before you pay"}),h("ul",{},items.map(function(t){return h("li",{text:t})}))]);
+}
+function reportPanel(l){
+  var panel=h("div",{class:"panel"});
+  var open=h("button",{class:"btn",type:"button",text:"Report this listing"});
+  var form=h("div",{class:"form",hidden:"hidden",style:"margin-top:10px"});
+  var sel=h("select",{id:"rr",class:"i","aria-label":"Reason"},REASONS.map(function(r){return h("option",{value:r,text:r})}));
+  var err=h("div",{class:"err"});var go=h("button",{class:"btn danger",type:"button",text:"Send report"});
+  go.addEventListener("click",function(){
+    go.disabled=true;err.textContent="";
+    api("POST","/api/reports",{listingId:l.id,reason:sel.value})
+      .then(function(){form.textContent="";form.appendChild(h("div",{class:"ok",text:"Thanks. We will review this listing."}))})
+      .catch(function(e){go.disabled=false;err.textContent=e.message});});
+  form.appendChild(sel);form.appendChild(err);form.appendChild(go);
+  open.addEventListener("click",function(){form.hidden=false;open.hidden=true;});
+  panel.appendChild(open);panel.appendChild(form);
+  return panel;
+}
+
+/* ---------- post a listing (3 free, then KSh 50 by M-Pesa) ---------- */
+function openPost(){
+  openSheet(function(s){
+    s.appendChild(head("Post a listing","Buyers pay you directly after they inspect the item."));
+    var photoData=null, feeNeeded=false;
+    var title=h("input",{id:"pt",type:"text",placeholder:"e.g. Samsung Galaxy A54 128GB",maxlength:"80"});
+    var cat=h("select",{id:"pc",class:"i"},CATS.map(function(c){return h("option",{value:c,text:c})}));
+    var price=h("input",{id:"pp",type:"number",inputmode:"numeric",min:"100",placeholder:"18500"});
+    var cond=h("select",{id:"pd",class:"i"},CONDS.map(function(c){return h("option",{value:c,text:c})}));
+    var stock=h("select",{id:"pk",class:"i"},STOCK.map(function(x){return h("option",{value:x[0],text:x[1]})}));
+    var county=h("select",{id:"pn",class:"i"},[h("option",{value:"",text:"Choose county"})].concat(COUNTIES.map(function(c){return h("option",{value:c,text:c})})));
+    var desc=h("textarea",{id:"pe",placeholder:"Storage, battery health, what is in the box, any faults.",maxlength:"800"});
+    var sname=h("input",{id:"ps",type:"text",placeholder:"Name buyers will see",maxlength:"40"});
+    var sphone=h("input",{id:"ph",type:"tel",placeholder:"07XX XXX XXX"});
+    var prev=h("div",{class:"tiny",text:"Optional. A clear photo of the actual item sells faster."});
+    var file=h("input",{id:"pf",type:"file",accept:"image/*"});
+    file.addEventListener("change",function(){
+      var f=file.files&&file.files[0]; if(!f)return;
+      var r=new FileReader();
+      r.onload=function(){var img=new Image();img.onload=function(){
+        var max=800,sc=Math.min(1,max/Math.max(img.width,img.height));
+        var c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+        c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+        var q=.72,d=c.toDataURL("image/jpeg",q);
+        while(d.length>180000&&q>.3){q-=.1;d=c.toDataURL("image/jpeg",q);}
+        photoData=d;prev.textContent="Photo added.";};
+        img.onerror=function(){prev.textContent="That file is not a usable image."};img.src=r.result;};
+      r.readAsDataURL(f);});
+
+    var intro=h("div",{class:"panel free",style:"margin-top:0"},[h("b",{text:"Your first "+settings.free+" listings are free."}),h("div",{class:"tiny",text:"After that, each listing costs "+ksh(settings.fee)+". Enter your phone number below and we will tell you which applies."})]);
+    var code=h("input",{id:"pm",type:"text",placeholder:"M-Pesa code, e.g. SGK7A1B2C3",maxlength:"10",autocapitalize:"characters",autocomplete:"off"});
+    var payBox=h("div",{class:"panel fee",style:"margin-top:0",hidden:"hidden"});
+    var err=h("div",{class:"err"});
+    var go=h("button",{class:"btn primary",type:"button",text:"Publish listing"});
+
+    function showFee(){
+      feeNeeded=true;payBox.hidden=false;intro.hidden=true;payBox.textContent="";
+      payBox.appendChild(h("h4",{text:"Listing fee: "+ksh(settings.fee)}));
+      if(settings.payTo){
+        payBox.appendChild(h("p",{class:"tiny",style:"margin:0 0 6px",text:"You have used your "+settings.free+" free listings. Pay "+ksh(settings.fee)+" by M-Pesa to:"}));
+        payBox.appendChild(h("div",{class:"num",text:settings.payTo}));
+        payBox.appendChild(h("label",{style:"margin-top:10px"},["After paying, enter the code from your M-Pesa message",code]));
+        payBox.appendChild(h("p",{class:"tiny",style:"margin:8px 0 0",text:"Your listing goes live once we confirm the payment."}));
+        go.disabled=false;
+      }else{
+        payBox.appendChild(h("p",{class:"tiny",style:"margin:0",text:"Paid listings are not open yet. Please check back soon."}));
+        go.disabled=true;
+      }
+      go.textContent="Submit for approval";
+    }
+    function showFree(left){
+      feeNeeded=false;payBox.hidden=true;intro.hidden=false;go.disabled=false;go.textContent="Publish listing";
+      intro.textContent="";
+      intro.appendChild(h("b",{text:"Free listing. "+left+" of "+settings.free+" free listings left."}));
+      intro.appendChild(h("div",{class:"tiny",text:"After that, each listing costs "+ksh(settings.fee)+"."}));
+    }
+    sphone.addEventListener("change",function(){
+      var ph=sphone.value.replace(/[\s-]/g,"");
+      if(!validPhone(ph))return;
+      api("GET","/api/quota?phone="+encodeURIComponent(ph)).then(function(d){if(d.left>0)showFree(d.left);else showFee();}).catch(function(){});
+    });
+
+    go.addEventListener("click",function(){
+      var ph=sphone.value.replace(/[\s-]/g,"");
+      if(title.value.trim().length<4){err.textContent="Add a clear title.";return;}
+      if(!(Number(price.value)>=100)){err.textContent="Enter the price in KSh.";return;}
+      if(!county.value){err.textContent="Choose the county where the item is.";return;}
+      if(!sname.value.trim()){err.textContent="Enter the name buyers will see.";return;}
+      if(!validPhone(ph)){err.textContent="Enter a Kenyan phone number, like 0712 345 678.";return;}
+      var mp="";
+      if(feeNeeded){
+        mp=(code.value||"").trim().toUpperCase();
+        if(!/^[A-Z0-9]{10}$/.test(mp)){err.textContent="Enter the 10-character M-Pesa code from your payment message.";return;}
+      }
+      go.disabled=true;err.textContent="";
+      var o={title:title.value.trim(),category:cat.value,price:Math.round(Number(price.value)),condition:cond.value,county:county.value,
+        description:desc.value.trim(),stock:stock.value,photo:photoData,sellerName:sname.value.trim(),sellerPhone:ph};
+      if(mp)o.mpesaCode=mp;
+      api("POST","/api/listings",o).then(function(d){
+        mine[d.listing.id]=d.manageToken;lsSet("digike.mine",mine);
+        if(d.status==="pending"){
+          openSheet(function(x){x.appendChild(head("Submitted"));
+            x.appendChild(h("p",{text:"Thanks. We will check your M-Pesa payment of "+ksh(settings.fee)+" and publish your listing as soon as it is confirmed."}));
+            x.appendChild(h("button",{class:"btn primary",type:"button",text:"Done",onclick:closeSheet}));});
+        }else closeSheet();
+        load();
+      }).catch(function(e){
+        go.disabled=false;
+        if(e.status===402){showFee();err.textContent=e.message;}
+        else err.textContent=e.message;
+      });
+    });
+    s.appendChild(h("div",{class:"form"},[
+      intro,payBox,
+      h("label",{},["Title",title]),
+      h("div",{class:"two"},[h("label",{},["Category",cat]),h("label",{},["Condition",cond])]),
+      h("label",{},["Stock label (optional). Leave as \"No label\" if you are selling a single personal item.",stock]),
+      h("div",{class:"two"},[h("label",{},["Price (KSh)",price]),h("label",{},["County",county])]),
+      h("label",{},["Description",desc]),
+      h("label",{},["Photo",file,prev]),
+      h("div",{class:"two"},[h("label",{},["Your name",sname]),h("label",{},["Your phone (shown to buyers)",sphone])]),
+      err,go]));
+  });
+}
+
+/* ---------- admin ---------- */
+function openLogin(message){
+  openSheet(function(s){
+    s.appendChild(head("Admin login"));
+    var pw=h("input",{id:"apw",type:"password",autocomplete:"current-password",placeholder:"Admin password"});
+    var err=h("div",{class:message?"note":"err",text:message||""});
+    var go=h("button",{class:"btn primary",type:"button",text:"Log in"});
+    function submit(){
+      go.disabled=true;err.className="err";err.textContent="";
+      api("POST","/api/admin/login",{password:pw.value}).then(function(d){
+        adminTok=d.token;lsSet("digike.admin",adminTok);return loadOverview();
+      }).then(function(){openAdmin("pay");}).catch(function(e){go.disabled=false;err.className="err";err.textContent=e.message;});
+    }
+    go.addEventListener("click",submit);
+    pw.addEventListener("keydown",function(e){if(e.key==="Enter")submit();});
+    s.appendChild(h("div",{class:"form"},[h("label",{},["Password",pw]),err,go]));
+  });
+}
+var adminTab="pay";
+function openAdmin(tab){
+  if(!adminTok){openLogin();return;}
+  adminTab=tab||adminTab;
+  loadOverview().then(function(){
+    if(!adminTok)return;
+    openSheet(function(s){
+      s.appendChild(head("Admin","Only you can see this."));
+      var pend=overview?overview.pending:[], reps=overview?overview.reports:[];
+      var tabs=[["pay","Payments ("+pend.length+")"],["rep","Reports ("+reps.length+")"],["set","Settings"]];
+      s.appendChild(h("div",{class:"cats",style:"margin-bottom:10px"},tabs.map(function(t){
+        return h("button",{class:"cat",type:"button","aria-pressed":adminTab===t[0]?"true":"false",text:t[1],onclick:function(){openAdmin(t[0])}});})));
+      var err=h("div",{class:"err"});
+      if(adminTab==="pay"){
+        s.appendChild(h("p",{class:"tiny",style:"margin:0 0 6px",text:"Confirmed listing fees so far: "+ksh(overview?overview.earned:0)+". Check each code against your M-Pesa messages before approving."}));
+        if(!pend.length)s.appendChild(h("p",{class:"tiny",text:"No payments waiting."}));
+        pend.forEach(function(l){
+          s.appendChild(h("div",{class:"adminrow"},[
+            h("div",{style:"min-width:0"},[
+              h("b",{text:l.title}),
+              h("div",{class:"tiny",text:ksh(l.price)+" · "+l.county+" · "+l.sellerName+" "+(l.sellerPhone?pretty(l.sellerPhone):"")}),
+              h("div",{class:"tiny"},[document.createTextNode("Expect "+ksh(settings.fee)+", code "),h("span",{class:"mono",text:l.mpesaCode||"none"})])]),
+            h("div",{class:"rowbtns"},[
+              h("button",{class:"btn primary",type:"button",text:"Approve",onclick:function(){adminCall("POST","/api/admin/listings/"+l.id+"/approve").then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})}}),
+              twoStep("Reject","Tap again to reject","danger",function(){adminCall("DELETE","/api/listings/"+l.id).then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})})])]));});
+      }else if(adminTab==="rep"){
+        if(!reps.length)s.appendChild(h("p",{class:"tiny",text:"No reports."}));
+        reps.forEach(function(r){
+          var l=listings.filter(function(x){return x.id===r.listingId})[0];
+          var btns=[h("button",{class:"btn",type:"button",text:"Dismiss",onclick:function(){adminCall("DELETE","/api/admin/reports/"+r.id).then(function(){return loadOverview();}).then(function(){openAdmin("rep")}).catch(function(e){err.textContent=e.message})}})];
+          if(l)btns.unshift(twoStep("Remove listing","Tap again to remove","danger",function(){
+            adminCall("DELETE","/api/listings/"+l.id).then(function(){return adminCall("DELETE","/api/admin/reports/"+r.id);}).then(function(){return load();}).then(function(){openAdmin("rep")}).catch(function(e){err.textContent=e.message})}));
+          s.appendChild(h("div",{class:"adminrow"},[
+            h("div",{style:"min-width:0"},[h("b",{text:r.listingTitle||"Listing"}),h("div",{class:"tiny",text:r.reason+(l?"":" · listing already removed")})]),
+            h("div",{class:"rowbtns"},btns)]));});
+      }else{
+        var inp=h("input",{id:"pay-to",type:"text",value:settings.payTo||"",placeholder:"e.g. Till number 123456",maxlength:"80"});
+        var msg=h("div",{class:"ok"});
+        var save=h("button",{class:"btn primary",type:"button",text:"Save"});
+        save.addEventListener("click",function(){
+          save.disabled=true;msg.textContent="";err.textContent="";
+          adminCall("PUT","/api/admin/settings",{payTo:inp.value.trim()}).then(function(){return loadSettings();}).then(function(){save.disabled=false;msg.textContent="Saved. Sellers will see this when they pay.";})
+            .catch(function(e){save.disabled=false;err.textContent=e.message;});});
+        s.appendChild(h("div",{class:"form"},[
+          h("label",{},["Where sellers send the "+ksh(settings.fee)+" fee (shown to sellers)",inp]),
+          h("p",{class:"tiny",style:"margin:0",text:"Write it exactly as sellers should read it, for example: Till 123456, name shown: Your Business."}),
+          save,msg]));
+        s.appendChild(h("div",{class:"panel"},[h("button",{class:"btn",type:"button",text:"Log out",onclick:function(){adminTok=null;lsSet("digike.admin",null);overview=null;renderAdminBtn();closeSheet();}})]));
+      }
+      s.appendChild(err);
+    });
+  });
+}
+
+/* ---------- theme ---------- */
+(function theme(){
+  var root=document.documentElement, btn=$("themeBtn");
+  var SUN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  var MOON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  function eff(){var t=root.getAttribute("data-theme");if(t==="dark"||t==="light")return t;
+    return (window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";}
+  function paint(){var d=eff()==="dark";btn.innerHTML=d?SUN:MOON;btn.setAttribute("aria-label",d?"Switch to light mode":"Switch to dark mode");}
+  try{var saved=localStorage.getItem("digike.theme");if(saved==="dark"||saved==="light")root.setAttribute("data-theme",saved);}catch(e){}
+  btn.addEventListener("click",function(){
+    var n=eff()==="dark"?"light":"dark";root.setAttribute("data-theme",n);
+    try{localStorage.setItem("digike.theme",n);}catch(e){}
+    paint();});
+  paint();
+})();
+
+/* ---------- boot ---------- */
+(function wire(){
+  var c=$("county");COUNTIES.forEach(function(x){c.appendChild(h("option",{value:x,text:x}))});
+  c.addEventListener("change",function(){state.county=c.value;renderGrid()});
+  $("sort").addEventListener("change",function(e){state.sort=e.target.value;renderGrid()});
+  $("q").addEventListener("input",function(e){state.q=e.target.value;renderGrid()});
+  $("postBtn").addEventListener("click",function(){loadSettings().then(openPost);});
+  $("adminBtn").addEventListener("click",function(){
+    var t=overview&&overview.pending.length?"pay":(overview&&overview.reports.length?"rep":undefined);
+    openAdmin(t);});
+  $("footAdmin").addEventListener("click",function(){adminTok?openAdmin():openLogin();});
+})();
+renderCats();renderGrid();renderAdminBtn();
+loadSettings();
+load();
+setInterval(load,60000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)load();});
+})();
+</script>
+</body>
+</html>
