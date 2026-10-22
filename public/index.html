@@ -75,7 +75,10 @@ select.f{padding:10px 12px;border-radius:8px;border:1px solid var(--line);backgr
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;padding-bottom:40px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column;min-width:0}
 .card:hover{border-color:var(--accent)}
-.ph{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;color:var(--accent);overflow:hidden;max-width:100%}
+.ph{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;color:var(--accent);overflow:hidden;max-width:100%;position:relative}
+.flag{position:absolute;top:8px;left:8px;display:inline-flex;align-items:center;gap:5px;font:600 11px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;background:var(--accent);color:var(--accent-ink);padding:5px 9px;border-radius:99px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.ph .flag svg,.flag svg{width:12px;height:12px;opacity:1;flex:none}
+.card.feat{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph svg{width:44px;height:44px;opacity:.7}
 .cb{padding:12px 14px 14px;display:grid;gap:4px;min-width:0}
@@ -162,7 +165,7 @@ footer .wrap{display:grid;gap:8px}
 </main>
 
 <footer><div class="wrap">
-  <div>Selling is free for your first 3 listings, then KSh 50 per listing. DigiKE never handles buyers' money. Buyers pay the seller directly, after checking the item. Never send a deposit or delivery fee in advance.</div>
+  <div>Posting a listing is free. Want more buyers to see yours? Open your listing and tap "Feature this listing". DigiKE never handles buyers' money. Buyers pay the seller directly, after checking the item. Never send a deposit or delivery fee in advance.</div>
   <button class="linkbtn" id="footAdmin" type="button">Admin</button>
 </div></footer>
 <div id="layer"></div>
@@ -178,9 +181,10 @@ var ICONS={Phones:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 Laptops:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19h19"/></svg>',
 Accessories:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14a6 6 0 0 1 12 0"/><rect x="3.5" y="13" width="4" height="7" rx="1.5"/><rect x="16.5" y="13" width="4" height="7" rx="1.5"/></svg>'};
 var CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+var STAR='<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
 
 var state={q:"",cat:"",county:"",sort:"new"};
-var listings=[], settings={payTo:"",fee:50,free:3}, loadError=false;
+var listings=[], settings={payTo:"",featFee:699,featDays:7}, loadError=false;
 var mine=lsGet("digike.mine",{});      // {listingId: manage token}, kept on this device
 var mineStatus=[];                      // status of this device's listings
 var adminTok=lsGet("digike.admin",null);
@@ -246,6 +250,8 @@ function visible(){
     if(q&&(l.title+" "+(l.description||"")).toLowerCase().indexOf(q)<0)return false;
     return true;});
   out.sort(function(a,b){
+    var fa=a.featured?1:0, fb=b.featured?1:0;
+    if(fa!==fb)return fb-fa;            // featured listings always stay on top
     if(state.sort==="low")return a.price-b.price;
     if(state.sort==="high")return b.price-a.price;
     return (b.createdAt||0)-(a.createdAt||0);});
@@ -267,6 +273,7 @@ function photoBox(l,cls){
   var p=h("div",{class:"ph "+(cls||"")});
   if(l.hasPhoto)p.appendChild(h("img",{src:"/api/photo/"+encodeURIComponent(l.id),alt:l.title,loading:"lazy"}));
   else p.innerHTML=ICONS[l.category]||ICONS.Phones;
+  if(l.featured)p.appendChild(h("span",{class:"flag",html:STAR+" Featured"}));
   return p;
 }
 function stockBadge(l){
@@ -281,7 +288,7 @@ function renderMine(){
 function renderAdminBtn(){
   var b=$("adminBtn");
   if(!adminTok){b.hidden=true;return;}
-  var n=overview?(overview.pending.length+overview.reports.length):0;
+  var n=overview?(overview.pending.length+overview.reports.length+((overview.featureRequests||[]).length)):0;
   b.hidden=false;b.textContent=n?"Admin ("+n+")":"Admin";
 }
 function renderGrid(){
@@ -294,7 +301,7 @@ function renderGrid(){
     g.appendChild(h("div",{class:"empty"},[h("b",{text:title}),h("span",{text:sub})]));
     return;}
   list.forEach(function(l){
-    g.appendChild(h("button",{class:"card",type:"button",onclick:function(){openDetail(l.id)}},[
+    g.appendChild(h("button",{class:"card"+(l.featured?" feat":""),type:"button",onclick:function(){openDetail(l.id)}},[
       photoBox(l),
       h("div",{class:"cb"},[
         h("h3",{text:l.title}),
@@ -339,10 +346,13 @@ function openDetail(id){
         h("div",{class:"rowbtns"},[
           h("button",{class:"btn",type:"button",text:l.verified?"Remove verified badge":"Mark seller verified",onclick:function(){
             api("PATCH","/api/listings/"+l.id,{verified:!l.verified},adminH()).then(function(){closeSheet();load();}).catch(function(e){alert2(e)});}}),
+          h("button",{class:"btn",type:"button",text:l.featured?"Remove featured":"Feature free ("+settings.featDays+" days)",onclick:function(){
+            adminCall(l.featured?"DELETE":"POST","/api/admin/listings/"+l.id+"/feature",l.featured?undefined:{days:settings.featDays}).then(function(){closeSheet();load();}).catch(function(e){alert2(e)});}}),
           twoStep("Remove listing","Tap again to remove","danger",function(){
             api("DELETE","/api/listings/"+l.id,undefined,adminH()).then(function(){closeSheet();load();}).catch(function(e){alert2(e)});})])]));
     }
     if(own){
+      s.appendChild(featurePanel(l));
       s.appendChild(h("div",{class:"panel"},[h("h4",{text:"This is your listing"}),
         stockPicker(l),
         h("div",{class:"rowbtns"},[
@@ -359,6 +369,38 @@ function openDetail(id){
 function alert2(e){
   var n=h("div",{class:"note",text:(e&&e.message)||"Something went wrong."});
   var s=document.querySelector(".sheet");if(s)s.insertBefore(n,s.firstChild);
+}
+function featurePanel(l){
+  var ms=mineStatus.filter(function(x){return x.id===l.id})[0]||{};
+  var panel=h("div",{class:"panel"},[h("h4",{text:"Feature this listing"})]);
+  function note(t){panel.appendChild(h("p",{class:"tiny",style:"margin:0",text:t}));}
+  if(l.featured||ms.featured){
+    var d=ms.featuredUntil?new Date(ms.featuredUntil).toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"";
+    note("Your listing is featured"+(d?" until "+d:"")+". It shows first, with a Featured badge.");return panel;}
+  if(ms.featurePending){note("Your request is waiting for payment confirmation. It goes live as soon as we confirm your M-Pesa payment.");return panel;}
+  if(!settings.payTo){note("Featured listings are not open yet. Please check back soon.");return panel;}
+  note("Show your listing first, with a Featured badge, for "+settings.featDays+" days. Cost: "+ksh(settings.featFee)+".");
+  var open=h("button",{class:"btn primary",type:"button",style:"margin-top:10px",text:"Feature for "+ksh(settings.featFee)});
+  var form=h("div",{class:"form",hidden:"hidden",style:"margin-top:10px"});
+  var code=h("input",{id:"fc",type:"text",placeholder:"M-Pesa code, e.g. SGK7A1B2C3",maxlength:"10",autocapitalize:"characters",autocomplete:"off"});
+  var err=h("div",{class:"err"});
+  var go=h("button",{class:"btn primary",type:"button",text:"Submit for approval"});
+  go.addEventListener("click",function(){
+    var mp=(code.value||"").trim().toUpperCase();
+    if(!/^[A-Z0-9]{10}$/.test(mp)){err.textContent="Enter the 10-character M-Pesa code from your payment message.";return;}
+    go.disabled=true;err.textContent="";
+    api("POST","/api/listings/"+encodeURIComponent(l.id)+"/feature",{mpesaCode:mp},manageH(l.id)).then(function(){
+      panel.textContent="";panel.appendChild(h("h4",{text:"Feature this listing"}));
+      note("Thanks. We will check your M-Pesa payment of "+ksh(settings.featFee)+" and feature your listing as soon as it is confirmed.");
+      loadMine();loadOverview();
+    }).catch(function(e){go.disabled=false;err.textContent=e.message;});});
+  form.appendChild(h("p",{class:"tiny",style:"margin:0",text:"Pay "+ksh(settings.featFee)+" by M-Pesa to:"}));
+  form.appendChild(h("div",{class:"num",text:settings.payTo}));
+  form.appendChild(h("label",{},["After paying, enter the code from your M-Pesa message",code]));
+  form.appendChild(err);form.appendChild(go);
+  open.addEventListener("click",function(){form.hidden=false;open.hidden=true;});
+  panel.appendChild(open);panel.appendChild(form);
+  return panel;
 }
 function stockPicker(l){
   var sel=h("select",{id:"own-stock",class:"i"},STOCK.map(function(x){var o=h("option",{value:x[0],text:x[1]});if((l.stock||"")===x[0])o.selected=true;return o}));
@@ -415,11 +457,11 @@ function reportPanel(l){
   return panel;
 }
 
-/* ---------- post a listing (3 free, then KSh 50 by M-Pesa) ---------- */
+/* ---------- post a listing (free) ---------- */
 function openPost(){
   openSheet(function(s){
     s.appendChild(head("Post a listing","Buyers pay you directly after they inspect the item."));
-    var photoData=null, feeNeeded=false;
+    var photoData=null;
     var title=h("input",{id:"pt",type:"text",placeholder:"e.g. Samsung Galaxy A54 128GB",maxlength:"80"});
     var cat=h("select",{id:"pc",class:"i"},CATS.map(function(c){return h("option",{value:c,text:c})}));
     var price=h("input",{id:"pp",type:"number",inputmode:"numeric",min:"100",placeholder:"18500"});
@@ -444,38 +486,9 @@ function openPost(){
         img.onerror=function(){prev.textContent="That file is not a usable image."};img.src=r.result;};
       r.readAsDataURL(f);});
 
-    var intro=h("div",{class:"panel free",style:"margin-top:0"},[h("b",{text:"Your first "+settings.free+" listings are free."}),h("div",{class:"tiny",text:"After that, each listing costs "+ksh(settings.fee)+". Enter your phone number below and we will tell you which applies."})]);
-    var code=h("input",{id:"pm",type:"text",placeholder:"M-Pesa code, e.g. SGK7A1B2C3",maxlength:"10",autocapitalize:"characters",autocomplete:"off"});
-    var payBox=h("div",{class:"panel fee",style:"margin-top:0",hidden:"hidden"});
+    var intro=h("div",{class:"panel free",style:"margin-top:0"},[h("b",{text:"Posting is free."}),h("div",{class:"tiny",text:"Your listing goes live straight away. Want more buyers to see it? After posting, open your listing and tap \"Feature this listing\"."})]);
     var err=h("div",{class:"err"});
     var go=h("button",{class:"btn primary",type:"button",text:"Publish listing"});
-
-    function showFee(){
-      feeNeeded=true;payBox.hidden=false;intro.hidden=true;payBox.textContent="";
-      payBox.appendChild(h("h4",{text:"Listing fee: "+ksh(settings.fee)}));
-      if(settings.payTo){
-        payBox.appendChild(h("p",{class:"tiny",style:"margin:0 0 6px",text:"You have used your "+settings.free+" free listings. Pay "+ksh(settings.fee)+" by M-Pesa to:"}));
-        payBox.appendChild(h("div",{class:"num",text:settings.payTo}));
-        payBox.appendChild(h("label",{style:"margin-top:10px"},["After paying, enter the code from your M-Pesa message",code]));
-        payBox.appendChild(h("p",{class:"tiny",style:"margin:8px 0 0",text:"Your listing goes live once we confirm the payment."}));
-        go.disabled=false;
-      }else{
-        payBox.appendChild(h("p",{class:"tiny",style:"margin:0",text:"Paid listings are not open yet. Please check back soon."}));
-        go.disabled=true;
-      }
-      go.textContent="Submit for approval";
-    }
-    function showFree(left){
-      feeNeeded=false;payBox.hidden=true;intro.hidden=false;go.disabled=false;go.textContent="Publish listing";
-      intro.textContent="";
-      intro.appendChild(h("b",{text:"Free listing. "+left+" of "+settings.free+" free listings left."}));
-      intro.appendChild(h("div",{class:"tiny",text:"After that, each listing costs "+ksh(settings.fee)+"."}));
-    }
-    sphone.addEventListener("change",function(){
-      var ph=sphone.value.replace(/[\s-]/g,"");
-      if(!validPhone(ph))return;
-      api("GET","/api/quota?phone="+encodeURIComponent(ph)).then(function(d){if(d.left>0)showFree(d.left);else showFee();}).catch(function(){});
-    });
 
     go.addEventListener("click",function(){
       var ph=sphone.value.replace(/[\s-]/g,"");
@@ -484,31 +497,18 @@ function openPost(){
       if(!county.value){err.textContent="Choose the county where the item is.";return;}
       if(!sname.value.trim()){err.textContent="Enter the name buyers will see.";return;}
       if(!validPhone(ph)){err.textContent="Enter a Kenyan phone number, like 0712 345 678.";return;}
-      var mp="";
-      if(feeNeeded){
-        mp=(code.value||"").trim().toUpperCase();
-        if(!/^[A-Z0-9]{10}$/.test(mp)){err.textContent="Enter the 10-character M-Pesa code from your payment message.";return;}
-      }
       go.disabled=true;err.textContent="";
       var o={title:title.value.trim(),category:cat.value,price:Math.round(Number(price.value)),condition:cond.value,county:county.value,
         description:desc.value.trim(),stock:stock.value,photo:photoData,sellerName:sname.value.trim(),sellerPhone:ph};
-      if(mp)o.mpesaCode=mp;
       api("POST","/api/listings",o).then(function(d){
         mine[d.listing.id]=d.manageToken;lsSet("digike.mine",mine);
-        if(d.status==="pending"){
-          openSheet(function(x){x.appendChild(head("Submitted"));
-            x.appendChild(h("p",{text:"Thanks. We will check your M-Pesa payment of "+ksh(settings.fee)+" and publish your listing as soon as it is confirmed."}));
-            x.appendChild(h("button",{class:"btn primary",type:"button",text:"Done",onclick:closeSheet}));});
-        }else closeSheet();
-        load();
+        closeSheet();load();
       }).catch(function(e){
-        go.disabled=false;
-        if(e.status===402){showFee();err.textContent=e.message;}
-        else err.textContent=e.message;
+        go.disabled=false;err.textContent=e.message;
       });
     });
     s.appendChild(h("div",{class:"form"},[
-      intro,payBox,
+      intro,
       h("label",{},["Title",title]),
       h("div",{class:"two"},[h("label",{},["Category",cat]),h("label",{},["Condition",cond])]),
       h("label",{},["Stock label (optional). Leave as \"No label\" if you are selling a single personal item.",stock]),
@@ -546,23 +546,34 @@ function openAdmin(tab){
     if(!adminTok)return;
     openSheet(function(s){
       s.appendChild(head("Admin","Only you can see this."));
-      var pend=overview?overview.pending:[], reps=overview?overview.reports:[];
-      var tabs=[["pay","Payments ("+pend.length+")"],["rep","Reports ("+reps.length+")"],["set","Settings"]];
+      var pend=overview?overview.pending:[], reps=overview?overview.reports:[], freqs=(overview&&overview.featureRequests)||[];
+      var tabs=[["pay","Payments ("+(pend.length+freqs.length)+")"],["rep","Reports ("+reps.length+")"],["set","Settings"]];
       s.appendChild(h("div",{class:"cats",style:"margin-bottom:10px"},tabs.map(function(t){
         return h("button",{class:"cat",type:"button","aria-pressed":adminTab===t[0]?"true":"false",text:t[1],onclick:function(){openAdmin(t[0])}});})));
       var err=h("div",{class:"err"});
       if(adminTab==="pay"){
-        s.appendChild(h("p",{class:"tiny",style:"margin:0 0 6px",text:"Confirmed listing fees so far: "+ksh(overview?overview.earned:0)+". Check each code against your M-Pesa messages before approving."}));
-        if(!pend.length)s.appendChild(h("p",{class:"tiny",text:"No payments waiting."}));
+        s.appendChild(h("p",{class:"tiny",style:"margin:0 0 6px",text:"Confirmed fees so far: "+ksh(overview?overview.earned:0)+". Check each code against your M-Pesa messages before approving."}));
+        if(!pend.length&&!freqs.length)s.appendChild(h("p",{class:"tiny",text:"No payments waiting."}));
         pend.forEach(function(l){
           s.appendChild(h("div",{class:"adminrow"},[
             h("div",{style:"min-width:0"},[
               h("b",{text:l.title}),
               h("div",{class:"tiny",text:ksh(l.price)+" · "+l.county+" · "+l.sellerName+" "+(l.sellerPhone?pretty(l.sellerPhone):"")}),
-              h("div",{class:"tiny"},[document.createTextNode("Expect "+ksh(settings.fee)+", code "),h("span",{class:"mono",text:l.mpesaCode||"none"})])]),
+              h("div",{class:"tiny"},[document.createTextNode("Old listing fee "+ksh(l.fee||0)+", code "),h("span",{class:"mono",text:l.mpesaCode||"none"})])]),
             h("div",{class:"rowbtns"},[
               h("button",{class:"btn primary",type:"button",text:"Approve",onclick:function(){adminCall("POST","/api/admin/listings/"+l.id+"/approve").then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})}}),
               twoStep("Reject","Tap again to reject","danger",function(){adminCall("DELETE","/api/listings/"+l.id).then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})})])]));});
+        if(freqs.length)s.appendChild(h("h4",{style:"margin:16px 0 0;font:600 15px var(--display)",text:"Featured requests ("+freqs.length+")"}));
+        freqs.forEach(function(l){
+          var fr=l.featureReq||{};
+          s.appendChild(h("div",{class:"adminrow"},[
+            h("div",{style:"min-width:0"},[
+              h("b",{text:l.title}),
+              h("div",{class:"tiny",text:l.sellerName+" "+(l.sellerPhone?pretty(l.sellerPhone):"")}),
+              h("div",{class:"tiny"},[document.createTextNode("Expect "+ksh(fr.fee||settings.featFee)+" for "+(fr.days||settings.featDays)+" days, code "),h("span",{class:"mono",text:fr.code||"none"})])]),
+            h("div",{class:"rowbtns"},[
+              h("button",{class:"btn primary",type:"button",text:"Approve",onclick:function(){adminCall("POST","/api/admin/listings/"+l.id+"/feature-approve").then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})}}),
+              twoStep("Reject","Tap again to reject","danger",function(){adminCall("DELETE","/api/admin/listings/"+l.id+"/feature-request").then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})})])]));});
       }else if(adminTab==="rep"){
         if(!reps.length)s.appendChild(h("p",{class:"tiny",text:"No reports."}));
         reps.forEach(function(r){
@@ -575,15 +586,19 @@ function openAdmin(tab){
             h("div",{class:"rowbtns"},btns)]));});
       }else{
         var inp=h("input",{id:"pay-to",type:"text",value:settings.payTo||"",placeholder:"e.g. Till number 123456",maxlength:"80"});
+        var ffee=h("input",{id:"feat-fee",type:"number",inputmode:"numeric",min:"10",value:String(settings.featFee||699)});
+        var fdays=h("input",{id:"feat-days",type:"number",inputmode:"numeric",min:"1",max:"90",value:String(settings.featDays||7)});
         var msg=h("div",{class:"ok"});
         var save=h("button",{class:"btn primary",type:"button",text:"Save"});
         save.addEventListener("click",function(){
           save.disabled=true;msg.textContent="";err.textContent="";
-          adminCall("PUT","/api/admin/settings",{payTo:inp.value.trim()}).then(function(){return loadSettings();}).then(function(){save.disabled=false;msg.textContent="Saved. Sellers will see this when they pay.";})
+          adminCall("PUT","/api/admin/settings",{payTo:inp.value.trim(),featFee:Number(ffee.value),featDays:Number(fdays.value)}).then(function(){return loadSettings();}).then(function(){save.disabled=false;msg.textContent="Saved. Sellers will see this when they pay.";})
             .catch(function(e){save.disabled=false;err.textContent=e.message;});});
         s.appendChild(h("div",{class:"form"},[
-          h("label",{},["Where sellers send the "+ksh(settings.fee)+" fee (shown to sellers)",inp]),
+          h("label",{},["Where sellers send payments (shown to sellers)",inp]),
           h("p",{class:"tiny",style:"margin:0",text:"Write it exactly as sellers should read it, for example: Till 123456, name shown: Your Business."}),
+          h("div",{class:"two"},[h("label",{},["Featured price (KSh)",ffee]),h("label",{},["Featured for (days)",fdays])]),
+          h("p",{class:"tiny",style:"margin:0",text:"Sellers who already paid keep the price and days they saw. Featured listings show first with a badge."}),
           save,msg]));
         s.appendChild(h("div",{class:"panel"},[h("button",{class:"btn",type:"button",text:"Log out",onclick:function(){adminTok=null;lsSet("digike.admin",null);overview=null;renderAdminBtn();closeSheet();}})]));
       }
@@ -616,7 +631,7 @@ function openAdmin(tab){
   $("q").addEventListener("input",function(e){state.q=e.target.value;renderGrid()});
   $("postBtn").addEventListener("click",function(){loadSettings().then(openPost);});
   $("adminBtn").addEventListener("click",function(){
-    var t=overview&&overview.pending.length?"pay":(overview&&overview.reports.length?"rep":undefined);
+    var t=overview&&(overview.pending.length||(overview.featureRequests||[]).length)?"pay":(overview&&overview.reports.length?"rep":undefined);
     openAdmin(t);});
   $("footAdmin").addEventListener("click",function(){adminTok?openAdmin():openLogin();});
 })();

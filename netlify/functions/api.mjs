@@ -1,10 +1,11 @@
 // DigiKE API. One Netlify Function that answers every request under /api/*.
-// Listings, photos, sellers' free-listing counts, M-Pesa codes, reports and
+// Listings, photos, M-Pesa codes (for featured payments), reports and
 // settings are kept in Netlify Blobs. Set ADMIN_PASSWORD in Netlify to turn on the admin login.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export const FEE = 50;
-export const FREE = 3;
+// Posting a listing is free. The only paid service is a featured listing (below).
+export const FEAT_FEE = 699; // default price to feature a listing (you can change it in Admin > Settings)
+export const FEAT_DAYS = 7; // default number of days a listing stays featured
 const DAY = 86400000;
 
 const COUNTIES = ["Baringo","Bomet","Bungoma","Busia","Elgeyo-Marakwet","Embu","Garissa","Homa Bay","Isiolo","Kajiado","Kakamega","Kericho","Kiambu","Kilifi","Kirinyaga","Kisii","Kisumu","Kitui","Kwale","Laikipia","Lamu","Machakos","Makueni","Mandera","Marsabit","Meru","Migori","Mombasa","Murang'a","Nairobi","Nakuru","Nandi","Narok","Nyamira","Nyandarua","Nyeri","Samburu","Siaya","Taita-Taveta","Tana River","Tharaka-Nithi","Trans Nzoia","Turkana","Uasin Gishu","Vihiga","Wajir","West Pokot"];
@@ -40,7 +41,7 @@ function normPhone(p) {
 }
 
 export function createApp({ stores, env = {}, now = () => Date.now() }) {
-  const { listings, photos, meta, sellers, codes, reports, limits } = stores;
+  const { listings, photos, meta, codes, reports, limits } = stores;
   const getJ = (s, k) => s.get(k, { type: "json" });
   const putJ = (s, k, v) => s.setJSON(k, v);
 
@@ -74,9 +75,10 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
   }
 
   // ---- views ----
+  const isFeat = (l) => (l.featuredUntil || 0) > now();
   const pub = (l) => {
-    const { sellerPhone, mpesaCode, manageHash, fee, paid, ...rest } = l;
-    return rest;
+    const { sellerPhone, mpesaCode, manageHash, fee, paid, featureReq, featureFees, featuredUntil, ...rest } = l;
+    return { ...rest, featured: isFeat(l) };
   };
   const adminView = (l) => {
     const { manageHash, ...rest } = l;
@@ -92,7 +94,16 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
     const rows = await Promise.all(blobs.slice(0, 500).map((b) => getJ(reports, b.key)));
     return rows.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt);
   }
-  const getSettings = async () => (await getJ(meta, "settings")) || { payTo: "" };
+  const getSettings = async () => {
+    const s = (await getJ(meta, "settings")) || {};
+    const fee = Math.round(Number(s.featFee));
+    const days = Math.round(Number(s.featDays));
+    return {
+      payTo: s.payTo || "",
+      featFee: fee >= 10 && fee <= 100000 ? fee : FEAT_FEE,
+      featDays: days >= 1 && days <= 90 ? days : FEAT_DAYS,
+    };
+  };
 
   async function readBody(req) {
     const text = await req.text();
@@ -107,6 +118,7 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
 
   async function removeListing(l) {
     if (l.status === "pending" && l.mpesaCode) await codes.delete(l.mpesaCode);
+    if (l.featureReq && l.featureReq.code) await codes.delete(l.featureReq.code);
     await listings.delete(l.id);
     await photos.delete(l.id);
   }
@@ -133,19 +145,13 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
 
     if (a === "settings" && m === "GET") {
       const s = await getSettings();
-      return json({ payTo: s.payTo || "", fee: FEE, free: FREE });
-    }
-
-    if (a === "quota" && m === "GET") {
-      if (!(await rate("quota:" + ipk, 60, 3600000))) return fail(429, "too_many", "Too many requests. Try again later.");
-      const phone = normPhone(url.searchParams.get("phone"));
-      if (!phone) return bad("Enter a Kenyan phone number, like 0712 345 678.");
-      const rec = (await getJ(sellers, phone)) || { posted: 0 };
-      return json({ left: Math.max(0, FREE - (rec.posted || 0)), free: FREE, fee: FEE });
+      return json({ payTo: s.payTo || "", featFee: s.featFee, featDays: s.featDays });
     }
 
     if (a === "listings" && !b && m === "GET") {
-      const rows = (await loadAll()).filter((l) => l.status === "active").sort((x, y) => y.createdAt - x.createdAt);
+      const rows = (await loadAll())
+        .filter((l) => l.status === "active")
+        .sort((x, y) => Number(isFeat(y)) - Number(isFeat(x)) || y.createdAt - x.createdAt);
       return json({ listings: rows.map(pub) });
     }
 
@@ -171,12 +177,15 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
       const ids = (url.searchParams.get("ids") || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 30);
       const rows = await Promise.all(ids.map((id) => getJ(listings, id)));
       return json({
-        listings: rows.filter(Boolean).map((l) => ({ id: l.id, title: l.title, status: l.status, stock: l.stock || "" })),
+        listings: rows.filter(Boolean).map((l) => ({
+          id: l.id, title: l.title, status: l.status, stock: l.stock || "",
+          featured: isFeat(l), featuredUntil: isFeat(l) ? l.featuredUntil : 0, featurePending: !!l.featureReq,
+        })),
       });
     }
 
     if (a === "listings" && !b && m === "POST") {
-      if (!(await rate("post:" + ipk, 10, DAY))) return fail(429, "too_many", "Too many listings from this device today. Try again tomorrow.");
+      if (!(await rate("post:" + ipk, 40, DAY))) return fail(429, "too_many", "Too many listings from this device today. Try again tomorrow.");
       const q = await readBody(req);
       const title = clean(q.title, 80);
       if (title.length < 4) return bad("Add a clear title.");
@@ -198,31 +207,39 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
         photo = q.photo;
       }
 
-      const rec = (await getJ(sellers, phone)) || { posted: 0 };
-      const needPay = (rec.posted || 0) >= FREE;
-      let code = "";
-      if (needPay) {
-        code = clean(q.mpesaCode, 10).toUpperCase();
-        if (!/^[A-Z0-9]{10}$/.test(code))
-          return fail(402, "payment_required", "Your free listings are used up. Pay KSh " + FEE + " by M-Pesa and enter the 10-character code.");
-        const s = await getSettings();
-        if (!s.payTo) return fail(503, "payments_closed", "Paid listings are not open yet. Please check back soon.");
-        if (await getJ(codes, code)) return fail(409, "code_used", "That M-Pesa code was already used.");
-      }
-
       const id = "l" + randomBytes(8).toString("hex");
       const token = randomBytes(18).toString("hex");
       const l = {
         id, title, category: q.category, price, condition: q.condition, county: q.county, description, stock,
         sellerName, sellerPhone: phone, verified: false, hasPhoto: !!photo,
-        status: needPay ? "pending" : "active", createdAt: t, manageHash: sha(token),
+        status: "active", createdAt: t, manageHash: sha(token),
       };
-      if (needPay) Object.assign(l, { fee: FEE, mpesaCode: code, paid: false });
       await putJ(listings, id, l);
       if (photo) await photos.set(id, photo);
-      if (needPay) await putJ(codes, code, { listingId: id });
-      await putJ(sellers, phone, { posted: (rec.posted || 0) + 1 });
       return json({ listing: pub(l), manageToken: token, status: l.status }, 201);
+    }
+
+    // A seller asks to feature one of their live listings and sends the M-Pesa code.
+    // Nothing changes until the admin approves it.
+    if (a === "listings" && b && c === "feature" && m === "POST") {
+      if (!(await rate("feat:" + ipk, 10, DAY))) return fail(429, "too_many", "Too many requests. Try again tomorrow.");
+      const l = await getJ(listings, b);
+      if (!l) return fail(404, "not_found", "Listing not found.");
+      if (!canManage(req, l)) return fail(403, "forbidden", "You can only feature your own listings.");
+      if (l.status !== "active") return fail(409, "not_active", "Only live listings can be featured.");
+      if (isFeat(l)) return fail(409, "already_featured", "This listing is already featured.");
+      if (l.featureReq) return fail(409, "feature_pending", "Your request is already waiting for payment confirmation.");
+      const s = await getSettings();
+      if (!s.payTo) return fail(503, "payments_closed", "Featured listings are not open yet. Please check back soon.");
+      const q = await readBody(req);
+      const code = clean(q.mpesaCode, 10).toUpperCase();
+      if (!/^[A-Z0-9]{10}$/.test(code))
+        return fail(402, "payment_required", "Pay KSh " + s.featFee + " by M-Pesa and enter the 10-character code.");
+      if (await getJ(codes, code)) return fail(409, "code_used", "That M-Pesa code was already used.");
+      l.featureReq = { code, createdAt: t, fee: s.featFee, days: s.featDays };
+      await putJ(listings, l.id, l);
+      await putJ(codes, code, { listingId: l.id, kind: "feature" });
+      return json({ ok: true, pending: true }, 201);
     }
 
     if (a === "listings" && b && !c && (m === "PATCH" || m === "DELETE")) {
@@ -274,7 +291,10 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
         return json({
           pending: all.filter((l) => l.status === "pending").sort((x, y) => x.createdAt - y.createdAt).map(adminView),
           reports: await loadReports(),
-          earned: all.filter((l) => l.paid === true).length * FEE,
+          featureRequests: all.filter((l) => l.featureReq).sort((x, y) => x.featureReq.createdAt - y.featureReq.createdAt).map(adminView),
+          featured: all.filter((l) => l.status === "active" && isFeat(l)).length,
+          // featured payments, plus any older paid listing fees from before listings became free
+          earned: all.reduce((n, l) => n + (l.featureFees || 0) + (l.paid === true ? l.fee || 0 : 0), 0),
           active: all.filter((l) => l.status === "active").length,
         });
       }
@@ -286,9 +306,49 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
         await putJ(listings, l.id, l);
         return json({ ok: true });
       }
+      // Feature requests: approve (after you checked the M-Pesa message), or reject.
+      if (b === "listings" && c && segs[3] === "feature-approve" && m === "POST") {
+        const l = await getJ(listings, c);
+        if (!l) return fail(404, "not_found", "Listing not found.");
+        if (!l.featureReq) return fail(409, "no_request", "There is no feature request on this listing.");
+        const days = l.featureReq.days || FEAT_DAYS;
+        l.featuredUntil = Math.max(t, l.featuredUntil || 0) + days * DAY;
+        l.featureFees = (l.featureFees || 0) + (l.featureReq.fee || 0);
+        delete l.featureReq;
+        await putJ(listings, l.id, l);
+        return json({ ok: true });
+      }
+      if (b === "listings" && c && segs[3] === "feature-request" && m === "DELETE") {
+        const l = await getJ(listings, c);
+        if (!l) return fail(404, "not_found", "Listing not found.");
+        if (l.featureReq && l.featureReq.code) await codes.delete(l.featureReq.code);
+        delete l.featureReq;
+        await putJ(listings, l.id, l);
+        return json({ ok: true });
+      }
+      // Admin can also feature a listing for free (for example a trusted seller), or take it off.
+      if (b === "listings" && c && segs[3] === "feature" && (m === "POST" || m === "DELETE")) {
+        const l = await getJ(listings, c);
+        if (!l) return fail(404, "not_found", "Listing not found.");
+        if (m === "DELETE") l.featuredUntil = 0;
+        else {
+          const q = await readBody(req);
+          const s = await getSettings();
+          const d = Math.round(Number(q.days)) || s.featDays;
+          if (d < 1 || d > 90) return bad("Choose between 1 and 90 days.");
+          l.featuredUntil = Math.max(t, l.featuredUntil || 0) + d * DAY;
+        }
+        await putJ(listings, l.id, l);
+        return json({ ok: true });
+      }
       if (b === "settings" && m === "PUT") {
         const q = await readBody(req);
-        await putJ(meta, "settings", { payTo: clean(q.payTo, 80) });
+        const cur = await getSettings();
+        const fee = "featFee" in q ? Math.round(Number(q.featFee)) : cur.featFee;
+        const days = "featDays" in q ? Math.round(Number(q.featDays)) : cur.featDays;
+        if (!(fee >= 10 && fee <= 100000)) return bad("The featured price must be between KSh 10 and KSh 100,000.");
+        if (!(days >= 1 && days <= 90)) return bad("Featured days must be between 1 and 90.");
+        await putJ(meta, "settings", { payTo: "payTo" in q ? clean(q.payTo, 80) : cur.payTo, featFee: fee, featDays: days });
         return json({ ok: true });
       }
       if (b === "reports" && c && m === "DELETE") {
@@ -319,7 +379,7 @@ export default async (req, context) => {
     const mk = (n) => getStore({ name: "digike-" + n, consistency: "strong" });
     app = createApp({
       stores: {
-        listings: mk("listings"), photos: mk("photos"), meta: mk("meta"), sellers: mk("sellers"),
+        listings: mk("listings"), photos: mk("photos"), meta: mk("meta"),
         codes: mk("codes"), reports: mk("reports"), limits: mk("limits"),
       },
       env: process.env,
