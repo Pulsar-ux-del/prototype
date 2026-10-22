@@ -184,7 +184,7 @@ var CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 var STAR='<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
 
 var state={q:"",cat:"",county:"",sort:"new"};
-var listings=[], settings={payTo:"",featFee:699,featDays:7}, loadError=false;
+var listings=[], settings={payTo:"",featFee:699,featDays:7,featSlots:3}, loadError=false;
 var mine=lsGet("digike.mine",{});      // {listingId: manage token}, kept on this device
 var mineStatus=[];                      // status of this device's listings
 var adminTok=lsGet("digike.admin",null);
@@ -379,27 +379,39 @@ function featurePanel(l){
     note("Your listing is featured"+(d?" until "+d:"")+". It shows first, with a Featured badge.");return panel;}
   if(ms.featurePending){note("Your request is waiting for payment confirmation. It goes live as soon as we confirm your M-Pesa payment.");return panel;}
   if(!settings.payTo){note("Featured listings are not open yet. Please check back soon.");return panel;}
-  note("Show your listing first, with a Featured badge, for "+settings.featDays+" days. Cost: "+ksh(settings.featFee)+".");
-  var open=h("button",{class:"btn primary",type:"button",style:"margin-top:10px",text:"Feature for "+ksh(settings.featFee)});
-  var form=h("div",{class:"form",hidden:"hidden",style:"margin-top:10px"});
-  var code=h("input",{id:"fc",type:"text",placeholder:"M-Pesa code, e.g. SGK7A1B2C3",maxlength:"10",autocapitalize:"characters",autocomplete:"off"});
-  var err=h("div",{class:"err"});
-  var go=h("button",{class:"btn primary",type:"button",text:"Submit for approval"});
-  go.addEventListener("click",function(){
-    var mp=(code.value||"").trim().toUpperCase();
-    if(!/^[A-Z0-9]{10}$/.test(mp)){err.textContent="Enter the 10-character M-Pesa code from your payment message.";return;}
-    go.disabled=true;err.textContent="";
-    api("POST","/api/listings/"+encodeURIComponent(l.id)+"/feature",{mpesaCode:mp},manageH(l.id)).then(function(){
-      panel.textContent="";panel.appendChild(h("h4",{text:"Feature this listing"}));
-      note("Thanks. We will check your M-Pesa payment of "+ksh(settings.featFee)+" and feature your listing as soon as it is confirmed.");
-      loadMine();loadOverview();
-    }).catch(function(e){go.disabled=false;err.textContent=e.message;});});
-  form.appendChild(h("p",{class:"tiny",style:"margin:0",text:"Pay "+ksh(settings.featFee)+" by M-Pesa to:"}));
-  form.appendChild(h("div",{class:"num",text:settings.payTo}));
-  form.appendChild(h("label",{},["After paying, enter the code from your M-Pesa message",code]));
-  form.appendChild(err);form.appendChild(go);
-  open.addEventListener("click",function(){form.hidden=false;open.hidden=true;});
-  panel.appendChild(open);panel.appendChild(form);
+  function fmt(t){return new Date(t).toLocaleDateString("en-GB",{day:"numeric",month:"short"});}
+  function offer(info){
+    note("Show your listing first, with a Featured badge, for "+settings.featDays+" days. Cost: "+ksh(settings.featFee)+".");
+    if(info&&info.free>0)note(info.free===1?"Only 1 featured spot is left right now.":info.free+" featured spots are free right now.");
+    var open=h("button",{class:"btn primary",type:"button",style:"margin-top:10px",text:"Feature for "+ksh(settings.featFee)});
+    var form=h("div",{class:"form",hidden:"hidden",style:"margin-top:10px"});
+    var code=h("input",{id:"fc",type:"text",placeholder:"M-Pesa code, e.g. SGK7A1B2C3",maxlength:"10",autocapitalize:"characters",autocomplete:"off"});
+    var err=h("div",{class:"err"});
+    var go=h("button",{class:"btn primary",type:"button",text:"Submit for approval"});
+    go.addEventListener("click",function(){
+      var mp=(code.value||"").trim().toUpperCase();
+      if(!/^[A-Z0-9]{10}$/.test(mp)){err.textContent="Enter the 10-character M-Pesa code from your payment message.";return;}
+      go.disabled=true;err.textContent="";
+      api("POST","/api/listings/"+encodeURIComponent(l.id)+"/feature",{mpesaCode:mp},manageH(l.id)).then(function(){
+        panel.textContent="";panel.appendChild(h("h4",{text:"Feature this listing"}));
+        note("Thanks. We will check your M-Pesa payment of "+ksh(settings.featFee)+" and feature your listing as soon as it is confirmed.");
+        loadMine();loadOverview();
+      }).catch(function(e){go.disabled=false;err.textContent=e.message+(e.data&&e.data.nextFree?" The next one opens on "+fmt(e.data.nextFree)+".":"");});});
+    form.appendChild(h("p",{class:"tiny",style:"margin:0",text:"Pay "+ksh(settings.featFee)+" by M-Pesa to:"}));
+    form.appendChild(h("div",{class:"num",text:settings.payTo}));
+    form.appendChild(h("label",{},["After paying, enter the code from your M-Pesa message",code]));
+    form.appendChild(err);form.appendChild(go);
+    open.addEventListener("click",function(){form.hidden=false;open.hidden=true;});
+    panel.appendChild(open);panel.appendChild(form);
+  }
+  // Check that a featured spot is free before the seller is asked to pay.
+  var chk=h("p",{class:"tiny",style:"margin:0",text:"Checking availability..."});
+  panel.appendChild(chk);
+  api("GET","/api/feature-slots").then(function(info){
+    chk.remove();
+    if(info.free<1){note("All featured spots are taken right now."+(info.nextFree?" The next one opens on "+fmt(info.nextFree)+".":" Please check again later."));return;}
+    offer(info);
+  }).catch(function(){chk.remove();offer(null);});
   return panel;
 }
 function stockPicker(l){
@@ -563,7 +575,9 @@ function openAdmin(tab){
             h("div",{class:"rowbtns"},[
               h("button",{class:"btn primary",type:"button",text:"Approve",onclick:function(){adminCall("POST","/api/admin/listings/"+l.id+"/approve").then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})}}),
               twoStep("Reject","Tap again to reject","danger",function(){adminCall("DELETE","/api/listings/"+l.id).then(function(){return load();}).then(function(){openAdmin("pay")}).catch(function(e){err.textContent=e.message})})])]));});
-        if(freqs.length)s.appendChild(h("h4",{style:"margin:16px 0 0;font:600 15px var(--display)",text:"Featured requests ("+freqs.length+")"}));
+        var fs=overview&&overview.featureSlots;
+        if(fs)s.appendChild(h("p",{class:"tiny",style:"margin:10px 0 0",text:"Featured spots in use: "+fs.taken+" of "+fs.slots+" (a waiting request holds a spot)."}));
+        if(freqs.length)s.appendChild(h("h4",{style:"margin:10px 0 0;font:600 15px var(--display)",text:"Featured requests ("+freqs.length+")"}));
         freqs.forEach(function(l){
           var fr=l.featureReq||{};
           s.appendChild(h("div",{class:"adminrow"},[
@@ -588,16 +602,18 @@ function openAdmin(tab){
         var inp=h("input",{id:"pay-to",type:"text",value:settings.payTo||"",placeholder:"e.g. Till number 123456",maxlength:"80"});
         var ffee=h("input",{id:"feat-fee",type:"number",inputmode:"numeric",min:"10",value:String(settings.featFee||699)});
         var fdays=h("input",{id:"feat-days",type:"number",inputmode:"numeric",min:"1",max:"90",value:String(settings.featDays||7)});
+        var fslots=h("input",{id:"feat-slots",type:"number",inputmode:"numeric",min:"1",max:"20",value:String(settings.featSlots||3)});
         var msg=h("div",{class:"ok"});
         var save=h("button",{class:"btn primary",type:"button",text:"Save"});
         save.addEventListener("click",function(){
           save.disabled=true;msg.textContent="";err.textContent="";
-          adminCall("PUT","/api/admin/settings",{payTo:inp.value.trim(),featFee:Number(ffee.value),featDays:Number(fdays.value)}).then(function(){return loadSettings();}).then(function(){save.disabled=false;msg.textContent="Saved. Sellers will see this when they pay.";})
+          adminCall("PUT","/api/admin/settings",{payTo:inp.value.trim(),featFee:Number(ffee.value),featDays:Number(fdays.value),featSlots:Number(fslots.value)}).then(function(){return loadSettings();}).then(function(){save.disabled=false;msg.textContent="Saved. Sellers will see this when they pay.";})
             .catch(function(e){save.disabled=false;err.textContent=e.message;});});
         s.appendChild(h("div",{class:"form"},[
           h("label",{},["Where sellers send payments (shown to sellers)",inp]),
           h("p",{class:"tiny",style:"margin:0",text:"Write it exactly as sellers should read it, for example: Till 123456, name shown: Your Business."}),
           h("div",{class:"two"},[h("label",{},["Featured price (KSh)",ffee]),h("label",{},["Featured for (days)",fdays])]),
+          h("div",{class:"two"},[h("label",{},["Featured spots at one time",fslots]),h("div")]),
           h("p",{class:"tiny",style:"margin:0",text:"Sellers who already paid keep the price and days they saw. Featured listings show first with a badge."}),
           save,msg]));
         s.appendChild(h("div",{class:"panel"},[h("button",{class:"btn",type:"button",text:"Log out",onclick:function(){adminTok=null;lsSet("digike.admin",null);overview=null;renderAdminBtn();closeSheet();}})]));

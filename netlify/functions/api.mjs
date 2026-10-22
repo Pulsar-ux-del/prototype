@@ -6,6 +6,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 // Posting a listing is free. The only paid service is a featured listing (below).
 export const FEAT_FEE = 699; // default price to feature a listing (you can change it in Admin > Settings)
 export const FEAT_DAYS = 7; // default number of days a listing stays featured
+export const FEAT_SLOTS = 3; // default number of featured spots available at one time
 const DAY = 86400000;
 
 const COUNTIES = ["Baringo","Bomet","Bungoma","Busia","Elgeyo-Marakwet","Embu","Garissa","Homa Bay","Isiolo","Kajiado","Kakamega","Kericho","Kiambu","Kilifi","Kirinyaga","Kisii","Kisumu","Kitui","Kwale","Laikipia","Lamu","Machakos","Makueni","Mandera","Marsabit","Meru","Migori","Mombasa","Murang'a","Nairobi","Nakuru","Nandi","Narok","Nyamira","Nyandarua","Nyeri","Samburu","Siaya","Taita-Taveta","Tana River","Tharaka-Nithi","Trans Nzoia","Turkana","Uasin Gishu","Vihiga","Wajir","West Pokot"];
@@ -98,12 +99,27 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
     const s = (await getJ(meta, "settings")) || {};
     const fee = Math.round(Number(s.featFee));
     const days = Math.round(Number(s.featDays));
+    const slots = Math.round(Number(s.featSlots));
     return {
       payTo: s.payTo || "",
       featFee: fee >= 10 && fee <= 100000 ? fee : FEAT_FEE,
       featDays: days >= 1 && days <= 90 ? days : FEAT_DAYS,
+      featSlots: slots >= 1 && slots <= 20 ? slots : FEAT_SLOTS,
     };
   };
+  // A spot is held by a listing that is featured right now, or that has a paid request
+  // waiting for approval. Counting waiting requests means nobody pays for a spot that is gone.
+  function slotInfo(all, slots) {
+    const live = all.filter((l) => l.status === "active" && isFeat(l));
+    const held = all.filter((l) => (l.status === "active" && isFeat(l)) || l.featureReq).length;
+    return {
+      slots,
+      taken: held,
+      free: Math.max(0, slots - held),
+      nextFree: live.length ? Math.min(...live.map((l) => l.featuredUntil)) : 0,
+    };
+  }
+  const FULL_MSG = "All featured spots are taken right now. Please check again later.";
 
   async function readBody(req) {
     const text = await req.text();
@@ -145,7 +161,14 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
 
     if (a === "settings" && m === "GET") {
       const s = await getSettings();
-      return json({ payTo: s.payTo || "", featFee: s.featFee, featDays: s.featDays });
+      return json({ payTo: s.payTo || "", featFee: s.featFee, featDays: s.featDays, featSlots: s.featSlots });
+    }
+
+    // How many featured spots are free right now (sellers see this before they pay).
+    if (a === "feature-slots" && m === "GET") {
+      if (!(await rate("slots:" + ipk, 60, 3600000))) return fail(429, "too_many", "Too many requests. Try again later.");
+      const s = await getSettings();
+      return json(slotInfo(await loadAll(), s.featSlots));
     }
 
     if (a === "listings" && !b && m === "GET") {
@@ -231,6 +254,8 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
       if (l.featureReq) return fail(409, "feature_pending", "Your request is already waiting for payment confirmation.");
       const s = await getSettings();
       if (!s.payTo) return fail(503, "payments_closed", "Featured listings are not open yet. Please check back soon.");
+      const info = slotInfo(await loadAll(), s.featSlots);
+      if (info.free < 1) return json({ error: "featured_full", message: FULL_MSG, nextFree: info.nextFree }, 409);
       const q = await readBody(req);
       const code = clean(q.mpesaCode, 10).toUpperCase();
       if (!/^[A-Z0-9]{10}$/.test(code))
@@ -288,7 +313,9 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
       if (!isAdmin(req)) return fail(401, "unauthorized", "Please log in again.");
       if (b === "overview" && m === "GET") {
         const all = await loadAll();
+        const cfg = await getSettings();
         return json({
+          featureSlots: slotInfo(all, cfg.featSlots),
           pending: all.filter((l) => l.status === "pending").sort((x, y) => x.createdAt - y.createdAt).map(adminView),
           reports: await loadReports(),
           featureRequests: all.filter((l) => l.featureReq).sort((x, y) => x.featureReq.createdAt - y.featureReq.createdAt).map(adminView),
@@ -336,6 +363,11 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
           const s = await getSettings();
           const d = Math.round(Number(q.days)) || s.featDays;
           if (d < 1 || d > 90) return bad("Choose between 1 and 90 days.");
+          // A listing that already holds a spot can be extended; a new one needs a free spot.
+          if (!(isFeat(l) || l.featureReq)) {
+            const info = slotInfo(await loadAll(), s.featSlots);
+            if (info.free < 1) return json({ error: "featured_full", message: FULL_MSG + " Take one off first.", nextFree: info.nextFree }, 409);
+          }
           l.featuredUntil = Math.max(t, l.featuredUntil || 0) + d * DAY;
         }
         await putJ(listings, l.id, l);
@@ -348,7 +380,9 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
         const days = "featDays" in q ? Math.round(Number(q.featDays)) : cur.featDays;
         if (!(fee >= 10 && fee <= 100000)) return bad("The featured price must be between KSh 10 and KSh 100,000.");
         if (!(days >= 1 && days <= 90)) return bad("Featured days must be between 1 and 90.");
-        await putJ(meta, "settings", { payTo: "payTo" in q ? clean(q.payTo, 80) : cur.payTo, featFee: fee, featDays: days });
+        const slots = "featSlots" in q ? Math.round(Number(q.featSlots)) : cur.featSlots;
+        if (!(slots >= 1 && slots <= 20)) return bad("Featured spots must be between 1 and 20.");
+        await putJ(meta, "settings", { payTo: "payTo" in q ? clean(q.payTo, 80) : cur.payTo, featFee: fee, featDays: days, featSlots: slots });
         return json({ ok: true });
       }
       if (b === "reports" && c && m === "DELETE") {
