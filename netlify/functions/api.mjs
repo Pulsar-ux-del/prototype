@@ -400,24 +400,40 @@ export function createApp({ stores, env = {}, now = () => Date.now() }) {
     } catch (e) {
       if (e && e.http) return fail(e.http, "error", e.message);
       console.error(e);
-      return fail(500, "server_error", "Something went wrong. Please try again.");
+      return serverError(req, e);
     }
   };
+}
+
+// Visitors only ever see a plain message. To find out WHY something broke, the owner can add
+// ?debug=1 to the address (for example /api/listings?debug=1) and a short reason is added.
+function serverError(req, e) {
+  const body = { error: "server_error", message: "Something went wrong. Please try again." };
+  try {
+    if (new URL(req.url).searchParams.get("debug") === "1")
+      body.detail = String((e && (e.name + ": " + e.message)) || e).slice(0, 300);
+  } catch {}
+  return json(body, 500);
 }
 
 // ---- Netlify entry point. Storage is connected on the first request. ----
 let app;
 export default async (req, context) => {
-  if (!app) {
-    const { getStore } = await import("@netlify/blobs");
-    const mk = (n) => getStore({ name: "digike-" + n, consistency: "strong" });
-    app = createApp({
-      stores: {
-        listings: mk("listings"), photos: mk("photos"), meta: mk("meta"),
-        codes: mk("codes"), reports: mk("reports"), limits: mk("limits"),
-      },
-      env: process.env,
-    });
+  try {
+    if (!app) {
+      const { getStore } = await import("@netlify/blobs");
+      const mk = (n) => getStore({ name: "digike-" + n, consistency: "strong" });
+      app = createApp({
+        stores: {
+          listings: mk("listings"), photos: mk("photos"), meta: mk("meta"),
+          codes: mk("codes"), reports: mk("reports"), limits: mk("limits"),
+        },
+        env: process.env,
+      });
+    }
+  } catch (e) {
+    console.error(e);
+    return serverError(req, e);
   }
   return app(req, context);
 };
